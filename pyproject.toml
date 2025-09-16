@@ -9,7 +9,10 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "openai>=1.0.0",
     "requests>=2.31.0",
-    "tavily-python"
+    "tavily-python",
+    "google-api-python-client",
+    "google-auth-httplib2",
+    "google-auth-oauthlib"
 ]
 
 [tool.uv]
