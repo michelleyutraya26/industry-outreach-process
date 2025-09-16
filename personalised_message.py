@@ -5,10 +5,25 @@ import requests
 from bs4 import BeautifulSoup
 from urllib.robotparser import RobotFileParser
 from urllib.parse import urlparse
+from to_html import build_email_html
+from email_client import GmailClient
+
 
 # Load environment variables
 load_dotenv()
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+
+SENDER_EMAIL = os.getenv("SENDER_EMAIL", "michelle.yutraya@dscubed.org.au")
+RECIPIENT_EMAIL = os.getenv("RECIPIENT_EMAIL", "michelle.yutraya@student.unimelb.edu.au")
+EMAIL_SUBJECT = os.getenv("EMAIL_SUBJECT", "Exploring a collaboration with DSCubed")
+
+# generic part
+def _generic_intro(company: str) -> str:
+    return (
+        f"Dear {company},\n\n"
+        "We’re reaching out from DSCubed at the University of Melbourne to explore potential collaboration opportunities "
+        "that connect students with real-world tech innovation through events, mentorship and hands-on projects.\n\n"
+    )
 
 # Function to check if a URL is allowed by robots.txt
 def is_allowed_by_robots(url: str, user_agent: str = "MyScraperBot") -> bool:
@@ -27,7 +42,7 @@ def is_allowed_by_robots(url: str, user_agent: str = "MyScraperBot") -> bool:
 # Extract visible text from a website
 def scrape_website_text(url: str) -> str:
     if not is_allowed_by_robots(url):
-        print("Scraping not allowed by robots.txt for {url}")
+        print(f"Scraping not allowed by robots.txt for {url}")
         return f"Scraping not allowed by robots.txt for {url}"
     try:
         response = requests.get(url, timeout=20, verify=False)
@@ -46,17 +61,9 @@ def scrape_website_text(url: str) -> str:
 
 
 # Updated function using scraped website content
-def generate_personalised_with_website(company: str, website_url: str, club_info: str) -> str:
-    website_info = scrape_website_text(website_url)
-
-    # print(f"Scraped content from {website_url}:\n{website_info[:500]}...\n")  # Print first 500 chars for debugging
-
-    if website_info.startswith("Failed to fetch"):
-        print("Failed to fetch website content. Skipping message generation.\n")
-        return f"(Error fetching content from {website_url}. Skipping message generation.)"
-
+def generate_personalised_with_website(company: str, scraped_content: str, club_info: str) -> str:
     prompt = (
-        f"Using the company name '{company}' and the following extracted website content:\n\n{website_info}\n\n"
+        f"Using the company name '{company}' and the following extracted website content:\n\n{scraped_content}\n\n"
         f"Here is some information about our club:\n{club_info}\n\n"
         "Write exactly two sentences for a sponsorship reach-out email section that is specific and relevant to the company. "
         "Keep the tone professional and engaging, suitable for an initial outreach. Do not exceed two sentences."
@@ -95,12 +102,34 @@ def generate_personalised_with_string(company: str, company_info: str, club_info
 
     return (response.choices[0].message.content or "").strip()
 
-def run_personalised_message(company, website_link, company_info, club_info):
+def _on_accept_send_html(company: str, approved_text: str, *, recipient: str, subject: str, sender: str):
+    generic_text = _generic_intro(company)
+    email_html = build_email_html(generic_text, approved_text)
+
+    # Preview + save for reference
+    print("\n--- HTML Email Preview ---\n", email_html, "\n")
+    with open("last_email.html", "w", encoding="utf-8") as f:
+        f.write(email_html)
+
+    # Send using your GmailClient (body is already HTML)
+    gmail = GmailClient()
+    gmail.send_email(sender=sender, recipient=recipient, subject=subject, body=email_html)
+    print("✅ Sent!")
+
+# Main function to run the personalised message generation
+def run_personalised_message(company: str, website_link: str, company_info: str):
+    club_info = (
+        "We are DSCubed, a student-run club at the University of Melbourne focused on connecting students with real-world tech innovation. "
+        "Our mission is to empower the next generation of data scientists, software engineers, and product leaders through industry events, mentorship programs, and hands-on projects."
+    )
+
+    # User chooses input method
     print("Choose input method:")
     print("[1] Use company info string")
     print("[2] Scrape from website")
     choice = input("Enter your choice (1 or 2): ").strip()
 
+    # Loop to allow regeneration or acceptance of the message
     while True:
         if choice == "1":
             output = generate_personalised_with_string(company, company_info, club_info)
@@ -114,16 +143,19 @@ def run_personalised_message(company, website_link, company_info, club_info):
                 break
             else:
                 print("\nMessage accepted.")
+                _on_accept_send_html(company, output,recipient=RECIPIENT_EMAIL, subject=EMAIL_SUBJECT, sender=SENDER_EMAIL)
+
                 break
 
         elif choice == "2":
+            # Scrape website content
             scraped_content = scrape_website_text(website_link)
             if scraped_content.startswith("Failed to fetch"):
                 print(scraped_content)
                 break
 
             # Step 1: generate the first message immediately
-            output = generate_personalised_with_website(company, website_link, club_info)
+            output = generate_personalised_with_website(company, scraped_content, club_info)
             print("\nGenerated message:")
             print(output)
 
@@ -131,6 +163,7 @@ def run_personalised_message(company, website_link, company_info, club_info):
             wants_to_regenerate = input("\nDo you want to regenerate? (y/n): ").strip().lower()
             if wants_to_regenerate != "y":
                 print("\nMessage accepted.")
+                _on_accept_send_html(company, output, recipient=RECIPIENT_EMAIL, subject=EMAIL_SUBJECT, sender=SENDER_EMAIL)
                 break
 
             # Step 3: show scraped content and ask if it looks good
@@ -141,7 +174,7 @@ def run_personalised_message(company, website_link, company_info, club_info):
 
             if satisfied == "y":
                 while True:
-                    output = generate_personalised_with_website(company, website_link, club_info)
+                    output = generate_personalised_with_website(company, scraped_content, club_info)
                     print("\nRegenerated message:")
                     print(output)
                     user_input = input(
@@ -152,6 +185,7 @@ def run_personalised_message(company, website_link, company_info, club_info):
                         break
                     else:
                         print("\nMessage accepted.")
+                        _on_accept_send_html(company, output, recipient=RECIPIENT_EMAIL, subject=EMAIL_SUBJECT, sender=SENDER_EMAIL)
                         break
                 break
             else:
@@ -160,22 +194,22 @@ def run_personalised_message(company, website_link, company_info, club_info):
                 output = generate_personalised_with_string(company, user_input_text, club_info)
                 print("\nGenerated message based on your input:")
                 print(output)
+                _on_accept_send_html(company, output, recipient=RECIPIENT_EMAIL, subject=EMAIL_SUBJECT, sender=SENDER_EMAIL)
                 break
         else:
             print("Invalid choice. Please enter 1 or 2.")
             break
 
 
+
+
+# Example usage
 if __name__ == "__main__":
-    company = "Jane Street"
-    website_link = "https://www.janestreet.com/"
-    company_info = (
-        "DSCubed recently partnered with Heidi Health at our recent Career Compass event. "
-        "We really valued the insights shared by Jane and John on our STEM panel and would love to continue our collaboration."
-    )
-    club_info = (
-        "We are DSCubed, a student-run club at the University of Melbourne focused on connecting students with real-world tech innovation. "
-        "Our mission is to empower the next generation of data scientists, software engineers, and product leaders through industry events, mentorship programs, and hands-on projects."
+    # Example usage
+    company_name = "In-Logic"
+    website_link = "https://www.inlogic.com.au/"
+    company_info_string = (
+        "We recently collaborated with In-Logic, a leading provider of IT solutions and services. We would love to explore potential sponsorship opportunities with them."
     )
 
-    run_personalised_message(company, website_link, company_info, club_info)
+    run_personalised_message(company_name, website_link, company_info_string)
