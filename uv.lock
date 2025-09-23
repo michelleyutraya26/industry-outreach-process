@@ -747,7 +747,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "google-api-python-client" },
-    { name = "google-auth-httplib2" },
+    { name = "google-auth" },
     { name = "google-auth-oauthlib" },
     { name = "openai" },
     { name = "python-dotenv" },
@@ -758,7 +758,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "google-api-python-client" },
-    { name = "google-auth-httplib2" },
+    { name = "google-auth" },
     { name = "google-auth-oauthlib" },
     { name = "openai", specifier = ">=1.0.0" },
     { name = "python-dotenv", specifier = ">=1.0.0" },
