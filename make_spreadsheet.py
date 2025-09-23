@@ -168,6 +168,22 @@ def write_rows_and_format(svc, spreadsheet_id: str, sheet_id: int, tab_title: st
     svc.spreadsheets().batchUpdate(spreadsheetId=spreadsheet_id, body={"requests": requests}).execute()
 
 
+def company_exists(svc, spreadsheet_id: str, company_name: str, tab_title: str = "Companies") -> bool:
+    """
+    Check whether a given company name already exists in the sheet.
+    """
+    result = svc.spreadsheets().values().get(
+        spreadsheetId=spreadsheet_id,
+        range=f"{tab_title}!C2:C"
+    ).execute()
+
+    values = result.get("values", [])
+    for row in values:
+        if row and row[0].strip().lower() == company_name.strip().lower():
+            return True
+    return False
+
+
 if __name__ == "__main__":
     SHEET_TITLE_DEFAULT = os.getenv("SHEET_TITLE", "Partnerships – Company Tracker")
     TAB_TITLE = os.getenv("TAB_TITLE", "Companies")
